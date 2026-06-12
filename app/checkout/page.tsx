@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useCart } from "@/lib/cart-context";
 import { formatPrice } from "@/lib/format";
+import {
+  formatBillingInterval,
+  isSubscriptionProduct,
+} from "@/lib/products";
 
 type CheckoutForm = {
   customerEmail: string;
@@ -42,7 +46,7 @@ const initialForm: CheckoutForm = {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { lines, subtotal, currency, clearCart } = useCart();
+  const { lines, subtotal, currency, hasSubscription, clearCart } = useCart();
   const [form, setForm] = useState<CheckoutForm>(initialForm);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -102,6 +106,9 @@ export default function CheckoutPage() {
 
       const payload = (await response.json()) as {
         transactionId?: number;
+        subscriptionId?: string;
+        netvalveSubscriptionId?: number;
+        transactionType?: string;
         responseMessage?: string;
         error?: string;
       };
@@ -111,9 +118,26 @@ export default function CheckoutPage() {
       }
 
       clearCart();
-      router.push(
-        `/checkout/success?transactionId=${payload.transactionId}&message=${encodeURIComponent(payload.responseMessage ?? "Payment approved")}`,
-      );
+
+      const successParams = new URLSearchParams({
+        transactionId: String(payload.transactionId),
+        message: payload.responseMessage ?? "Payment approved",
+      });
+
+      if (payload.subscriptionId) {
+        successParams.set("subscriptionId", payload.subscriptionId);
+      }
+      if (payload.netvalveSubscriptionId) {
+        successParams.set(
+          "netvalveSubscriptionId",
+          String(payload.netvalveSubscriptionId),
+        );
+      }
+      if (payload.transactionType) {
+        successParams.set("transactionType", payload.transactionType);
+      }
+
+      router.push(`/checkout/success?${successParams.toString()}`);
     } catch (checkoutError) {
       setError(
         checkoutError instanceof Error
@@ -136,7 +160,9 @@ export default function CheckoutPage() {
       <section>
         <h1 className="text-3xl font-bold tracking-tight">Checkout</h1>
         <p className="mt-2 text-zinc-600">
-          Processes payment via Netvalve Payment API ({`/sale`}).
+          {hasSubscription
+            ? "POST /sale with recurringSchedule (Netvalve sets transactionType; EPX often returns SALE for the initial CIT charge)."
+            : "Processes payment via Netvalve Payment API (`/sale`)."}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
@@ -221,7 +247,11 @@ export default function CheckoutPage() {
               disabled={loading}
               className="rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60"
             >
-              {loading ? "Processing..." : "Pay now"}
+              {loading
+                ? "Processing..."
+                : hasSubscription
+                  ? "Subscribe"
+                  : "Pay now"}
             </button>
           </div>
         </form>
@@ -234,13 +264,22 @@ export default function CheckoutPage() {
             <li key={line.productId} className="flex justify-between gap-4">
               <span>
                 {line.product.name} x {line.quantity}
+                {isSubscriptionProduct(line.product) &&
+                line.product.subscription ? (
+                  <span className="block text-xs text-zinc-500">
+                    Renews every{" "}
+                    {formatBillingInterval(
+                      line.product.subscription.recurringPeriodDays,
+                    )}
+                  </span>
+                ) : null}
               </span>
               <span>{formatPrice(line.lineTotal, line.product.currency)}</span>
             </li>
           ))}
         </ul>
         <div className="mt-4 flex justify-between border-t border-zinc-200 pt-4 font-semibold">
-          <span>Total</span>
+          <span>{hasSubscription ? "Due today" : "Total"}</span>
           <span>{formatPrice(subtotal, currency)}</span>
         </div>
       </aside>

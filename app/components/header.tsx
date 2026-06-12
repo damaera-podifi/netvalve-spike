@@ -16,6 +16,9 @@ export function Header() {
           <Link href="/" className="text-zinc-600 hover:text-zinc-900">
             Products
           </Link>
+          <Link href="/subscriptions" className="text-zinc-600 hover:text-zinc-900">
+            Subscriptions
+          </Link>
           <Link
             href="/cart"
             className="rounded-full bg-zinc-900 px-4 py-2 text-white hover:bg-zinc-700"

@@ -3,9 +3,14 @@
 import Link from "next/link";
 import { useCart } from "@/lib/cart-context";
 import { formatPrice } from "@/lib/format";
+import {
+  formatBillingInterval,
+  isSubscriptionProduct,
+} from "@/lib/products";
 
 export default function CartPage() {
-  const { lines, subtotal, currency, updateQuantity, removeItem } = useCart();
+  const { lines, subtotal, currency, hasSubscription, updateQuantity, removeItem } =
+    useCart();
 
   if (lines.length === 0) {
     return (
@@ -26,7 +31,11 @@ export default function CartPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Cart</h1>
-        <p className="mt-2 text-zinc-600">Review items before checkout.</p>
+        <p className="mt-2 text-zinc-600">
+          {hasSubscription
+            ? "Subscription checkout supports one plan at a time."
+            : "Review items before checkout."}
+        </p>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
@@ -41,24 +50,37 @@ export default function CartPage() {
                 <p className="text-sm text-zinc-600">
                   {formatPrice(line.product.price, line.product.currency)} each
                 </p>
+                {isSubscriptionProduct(line.product) &&
+                line.product.subscription ? (
+                  <p className="mt-1 text-xs text-indigo-700">
+                    Billed every{" "}
+                    {formatBillingInterval(
+                      line.product.subscription.recurringPeriodDays,
+                    )}
+                  </p>
+                ) : null}
               </div>
 
               <div className="flex items-center gap-4">
-                <label className="flex items-center gap-2 text-sm">
-                  Qty
-                  <input
-                    type="number"
-                    min={1}
-                    value={line.quantity}
-                    onChange={(event) =>
-                      updateQuantity(
-                        line.productId,
-                        Number(event.target.value),
-                      )
-                    }
-                    className="w-16 rounded-md border border-zinc-300 px-2 py-1"
-                  />
-                </label>
+                {!isSubscriptionProduct(line.product) ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    Qty
+                    <input
+                      type="number"
+                      min={1}
+                      value={line.quantity}
+                      onChange={(event) =>
+                        updateQuantity(
+                          line.productId,
+                          Number(event.target.value),
+                        )
+                      }
+                      className="w-16 rounded-md border border-zinc-300 px-2 py-1"
+                    />
+                  </label>
+                ) : (
+                  <span className="text-sm text-zinc-500">Qty 1</span>
+                )}
                 <span className="min-w-24 text-right font-medium">
                   {formatPrice(line.lineTotal, line.product.currency)}
                 </span>
@@ -77,7 +99,9 @@ export default function CartPage() {
 
       <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-white p-5">
         <div>
-          <p className="text-sm text-zinc-600">Subtotal</p>
+          <p className="text-sm text-zinc-600">
+            {hasSubscription ? "Due today" : "Subtotal"}
+          </p>
           <p className="text-2xl font-semibold">
             {formatPrice(subtotal, currency)}
           </p>

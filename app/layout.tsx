@@ -5,7 +5,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Netvalve Spike Shop",
-  description: "Minimal shop spike for Netvalve HPP checkout integration",
+  description:
+    "Minimal shop spike for Netvalve one-time payments and gateway-managed subscriptions",
 };
 
 export default function RootLayout({

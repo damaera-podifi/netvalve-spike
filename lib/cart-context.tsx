@@ -9,7 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { getProduct, type Product } from "@/lib/products";
+import {
+  getProduct,
+  isSubscriptionProduct,
+  type Product,
+} from "@/lib/products";
 
 export type CartItem = {
   productId: string;
@@ -27,9 +31,10 @@ type CartContextValue = {
   itemCount: number;
   subtotal: number;
   currency: string;
-  addItem: (productId: string, quantity?: number) => void;
+  hasSubscription: boolean;
+  addItem: (productId: string, quantity?: number) => string | null;
   removeItem: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  updateQuantity: (productId: string, quantity: number) => string | null;
   clearCart: () => void;
 };
 
@@ -72,19 +77,54 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, hydrated]);
 
   const addItem = useCallback((productId: string, quantity = 1) => {
+    const product = getProduct(productId);
+    if (!product) {
+      return "Unknown product.";
+    }
+
+    let error: string | null = null;
+
     setItems((current) => {
+      const currentProducts = current
+        .map((item) => getProduct(item.productId))
+        .filter((entry): entry is Product => Boolean(entry));
+      const currentHasSubscription = currentProducts.some(isSubscriptionProduct);
+      const addingSubscription = isSubscriptionProduct(product);
+
+      if (currentHasSubscription && !addingSubscription) {
+        error = "Clear the cart before adding one-time products.";
+        return current;
+      }
+
+      if (!currentHasSubscription && addingSubscription && current.length > 0) {
+        error = "Clear the cart before adding a subscription.";
+        return current;
+      }
+
+      if (addingSubscription && current.length > 0) {
+        error = "Only one subscription can be in the cart at a time.";
+        return current;
+      }
+
+      const nextQuantity = addingSubscription ? 1 : quantity;
       const existing = current.find((item) => item.productId === productId);
 
       if (existing) {
+        if (addingSubscription) {
+          return current;
+        }
+
         return current.map((item) =>
           item.productId === productId
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, quantity: item.quantity + nextQuantity }
             : item,
         );
       }
 
-      return [...current, { productId, quantity }];
+      return [...current, { productId, quantity: nextQuantity }];
     });
+
+    return error;
   }, []);
 
   const removeItem = useCallback((productId: string) => {
@@ -94,11 +134,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateQuantity = useCallback((productId: string, quantity: number) => {
+    const product = getProduct(productId);
+    if (product && isSubscriptionProduct(product)) {
+      return "Subscription quantity is fixed at 1.";
+    }
+
     if (quantity <= 0) {
       setItems((current) =>
         current.filter((item) => item.productId !== productId),
       );
-      return;
+      return null;
     }
 
     setItems((current) =>
@@ -106,6 +151,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         item.productId === productId ? { ...item, quantity } : item,
       ),
     );
+
+    return null;
   }, []);
 
   const clearCart = useCallback(() => {
@@ -132,6 +179,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CartContextValue>(() => {
     const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
     const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+    const hasSubscription = lines.some((line) =>
+      isSubscriptionProduct(line.product),
+    );
 
     return {
       items,
@@ -139,6 +189,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       itemCount,
       subtotal,
       currency: lines[0]?.product.currency ?? "USD",
+      hasSubscription,
       addItem,
       removeItem,
       updateQuantity,
